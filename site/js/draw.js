@@ -1,8 +1,7 @@
 // Turns notes and history into SVG. Returns strings or fills a container; holds no state.
 import { TUNINGS } from './theory.js';
 
-export const TAB_GAP = 38;
-const TAB_LEAD = 6; // notes repeated before the start so the loop looks seamless
+const lead = (gap) => Math.ceil(228 / gap); // slots repeated before the start so the loop looks seamless
 
 export function drawNeck(notes, { tuning = 'standard', label = 'name', describe, compact = false }) {
   const all = notes.map((n) => n.fret);
@@ -34,18 +33,22 @@ export function drawNeck(notes, { tuning = 'standard', label = 'name', describe,
   return s + '</svg>';
 }
 
-export function drawTab(seq) {
-  const len = seq.length, total = len + TAB_LEAD + 60;
-  let s = `<svg width="${total * TAB_GAP}" height="108">`;
+/** slots: one list of notes per step across the page. */
+export function drawTab(slots, gap, barEvery = 0) {
+  const len = slots.length, from = lead(gap), total = len + from + Math.ceil(2300 / gap);
+  let s = `<svg width="${total * gap}" height="108">`;
   for (let i = 0; i < total; i++) {
-    const n = seq[(((i - TAB_LEAD) % len) + len) % len];
-    const x = (i + 0.5) * TAB_GAP, y = 9 + (5 - n.string) * 18;
-    s += `<rect x="${x - 12}" y="${y - 8}" width="24" height="16"/><text x="${x}" y="${y + 1}"${n.degree === '1' ? ' class="root"' : ''}>${n.fret}</text>`;
+    const at = (((i - from) % len) + len) % len, x = (i + 0.5) * gap;
+    if (barEvery && at % barEvery === 0) s += `<line x1="${x - gap / 2}" x2="${x - gap / 2}" y1="9" y2="99"/>`;
+    for (const n of slots[at]) {
+      const y = 9 + (5 - n.string) * 18;
+      s += `<rect x="${x - 12}" y="${y - 8}" width="24" height="16"/><text x="${x}" y="${y + 1}"${n.degree === '1' ? ' class="root"' : ''}>${n.fret}</text>`;
+    }
   }
   return s + '</svg>';
 }
-/** Horizontal shift that puts note `pos` (may be fractional) under the marker. */
-export const tabShift = (pos, markerX) => markerX - (pos + TAB_LEAD + 0.5) * TAB_GAP;
+/** Horizontal shift that puts slot `pos` (may be fractional) under the marker. */
+export const tabShift = (pos, markerX, gap) => markerX - (pos + lead(gap) + 0.5) * gap;
 
 const shortDate = (d) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 const niceStep = (range, steps) => steps.find((s) => range / s <= 4) ?? steps.at(-1);

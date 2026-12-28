@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as T from '../site/js/theory.js';
 import { SpeedPlan } from '../site/js/speed.js';
 import { GROOVES, FILLS, hitsForBeat, swing } from '../site/js/grooves.js';
+import { EXERCISES, ORDERS, buildFingerExercise } from '../site/js/fingers.js';
+import { SONGS, riffSlots, parseTab } from '../site/js/songs.js';
 import { mergeBackup } from '../site/js/store.js';
 
 const frets = (notes) => Array.from({ length: 6 }, (_, s) => notes.filter((n) => n.string === s).map((n) => n.fret).join('-')).join(' ');
@@ -94,4 +96,44 @@ test('backups merge without duplicates and reject other files', () => {
   assert.equal(r.added, 1);
   assert.deepEqual(r.data.practice, { '2026-01-01': 60, '2026-01-02': 90 });
   assert.throws(() => mergeBackup(mine, { hello: 1 }));
+});
+
+test('finger exercises are playable from every start fret', () => {
+  assert.equal(ORDERS.length, 24);
+  assert.equal(new Set(ORDERS).size, 24);
+  for (const ex in EXERCISES) for (let fret = 1; fret <= 12; fret++) for (const order of EXERCISES[ex].order ? ORDERS : ['1234']) {
+    const run = buildFingerExercise({ ex, fret, order });
+    for (const [i, n] of run.entries()) {
+      assert.ok(n.string >= 0 && n.string <= 5 && n.fret >= 1 && n.fret <= 20 && n.finger >= 1 && n.finger <= 4, `${ex} ${fret} ${order}`);
+      assert.equal(n.midi, T.TUNINGS.standard.midi[n.string] + n.fret);
+      if (ex === 'scale') assert.equal(Math.abs(n.midi - run[(i + 1) % run.length].midi), 1, 'chromatic scale moves by semitones');
+    }
+  }
+});
+test('song riffs fill whole bars with real notes', () => {
+  for (const s of Object.values(SONGS)) for (const part of ['lead', 'rhythm']) {
+    const slots = riffSlots(s[part].bars);
+    assert.equal(slots.length, s[part].bars.length * 16, s.title + part);
+    for (const n of slots.flat()) assert.ok(n.string >= 0 && n.string <= 5 && n.fret >= 0 && n.fret <= 22, s.title + part);
+  }
+});
+const show = (slots) => slots.map((s, i) => (s.length ? `${i}=${s.map((n) => `${6 - n.string}:${n.fret}`).sort().join('+')}` : '')).filter(Boolean).join(' ');
+const tab = (...l) => l.join('\n');
+test('pasted tab is read correctly', () => {
+  const one = tab('e|-----------------|', 'B|-----------------|', 'G|-----------------|', 'D|---------2-------|', 'A|-----2-------2---|', 'E|-0---------------|');
+  assert.equal(show(parseTab(one)), '0=6:0 4=5:2 8=4:2 12=5:2');
+  assert.equal(parseTab(one).length, 16);
+  assert.equal(show(parseTab(one, 'eighths')), '0=6:0 2=5:2 4=4:2 6=5:2');
+  const mixed = tab('Intro', 'e|----------------|----------------|', 'B|-10-------------|----------------|', 'G|--9-------------|--------7h9-----|', 'D|----------------|----------------|', 'A|----------------|----------------|', 'E|----------------|-3--------------| x2', '', 'some words here');
+  const m = parseTab(mixed);
+  assert.equal(m.length, 32);
+  assert.match(show(m), /^0=2:10\+3:9 16=6:3 23=3:7 \d+=3:9$/);
+  assert.throws(() => parseTab('hello there'), /No tab found/);
+  assert.throws(() => parseTab(tab('e|-----|', 'B|--1--|')), /needs six/);
+  assert.throws(() => parseTab(Array(6).fill('|--------|').join('\n')), /no fret numbers/);
+});
+test('saved tabs travel in backups without replacing newer ones', () => {
+  const mine = { version: 1, settings: {}, logs: [], practice: {}, tabs: { a: { text: 'mine', timing: 'spacing' } } };
+  const { data } = mergeBackup(mine, { version: 1, logs: [], tabs: { a: { text: 'old', timing: 'spacing' }, b: { text: 'new', timing: 'eighths' }, c: 5 } });
+  assert.deepEqual(data.tabs, { a: { text: 'mine', timing: 'spacing' }, b: { text: 'new', timing: 'eighths' } });
 });

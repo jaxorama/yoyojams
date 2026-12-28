@@ -1,7 +1,7 @@
 // Saved data lives in this browser only. Every log has its own id and time, so
 // backups merge without duplicates (and a sync service could do the same later).
 const KEY = 'speedtrainer.v1';
-const empty = () => ({ version: 1, settings: {}, logs: [], practice: {} }); // practice: seconds per day
+const empty = () => ({ version: 1, settings: {}, logs: [], practice: {}, tabs: {} }); // practice: seconds per day
 
 export const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -19,7 +19,10 @@ export function mergeBackup(data, backup) {
   const practice = { ...data.practice };
   for (const [day, secs] of Object.entries(backup.practice ?? {}))
     if (/^\d{4}-\d\d-\d\d$/.test(day) && Number.isFinite(secs)) practice[day] = Math.max(practice[day] ?? 0, secs);
-  return { data: { ...data, practice, logs: [...data.logs, ...added].sort((a, b) => a.at.localeCompare(b.at)) }, added: added.length };
+  const tabs = { ...data.tabs };
+  for (const [id, t] of Object.entries(backup.tabs ?? {}))
+    if (!(id in tabs) && typeof t?.text === 'string' && t.text.length <= 50000 && typeof t.timing === 'string') tabs[id] = { text: t.text, timing: t.timing };
+  return { data: { ...data, practice, tabs, logs: [...data.logs, ...added].sort((a, b) => a.at.localeCompare(b.at)) }, added: added.length };
 }
 
 export class Store {
@@ -41,6 +44,8 @@ export class Store {
     this.data.logs.push({ uid: newId(), ex, label, bpm, result, at: new Date().toISOString() });
     return this.save();
   }
+
+  setTab(id, tab) { if (tab) this.data.tabs[id] = tab; else delete this.data.tabs[id]; return this.save(); }
 
   remove(uid) { this.data.logs = this.data.logs.filter((l) => l.uid !== uid); return this.save(); }
 

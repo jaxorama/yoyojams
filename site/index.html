@@ -19,14 +19,35 @@
 <header class="top">
   <p class="brand"><img src="avatar.svg" alt="" width="46" height="46">YoYoJams!</p>
   <nav class="tabs" aria-label="Sections">
+    <button data-view="fingers">Finger exercises</button>
     <button data-view="scales">Scales</button>
     <button data-view="chords">Power chords</button>
+    <button data-view="songs">Songs</button>
     <button data-view="progress">Progress</button>
   </nav>
 </header>
 
 <main>
   <section id="practice">
+    <div class="setup" id="setup-fingers">
+      <label class="field">Exercise <select id="f-ex"></select></label>
+      <label class="field">Start at fret <select id="f-fret"></select></label>
+      <label class="field" id="f-order-field">Finger order <select id="f-order"></select></label>
+      <label class="field">Notes per beat <select id="f-rate">
+        <option value="1">1 (quarters)</option><option value="2">2 (eighths)</option><option value="3">3 (triplets)</option>
+        <option value="4">4 (sixteenths)</option><option value="6">6 (sextuplets)</option></select></label>
+      <label class="field">Dots show <select id="f-labels"><option value="finger">Finger numbers</option><option value="name">Note names</option></select></label>
+    </div>
+    <div class="setup" id="setup-songs">
+      <label class="field">Song <select id="g-song"></select></label>
+      <div class="field" role="group" aria-label="Part"><span>Part</span><div class="seg" id="g-part"><button data-part="lead">Lead</button><button data-part="rhythm">Rhythm</button></div></div>
+      <div class="field" role="group" aria-label="Tab"><span>Tab</span><div class="seg" id="g-source"><button data-source="riff">Practice riff</button><button data-source="mine">My tab</button></div></div>
+      <div class="setup-actions">
+        <button class="plain" id="g-edit"></button>
+        <button class="plain" id="g-climb"></button>
+        <a class="plain" id="g-find" target="_blank" rel="noopener noreferrer">Find full tab</a>
+      </div>
+    </div>
     <div class="setup" id="setup-scales">
       <label class="field">Key <select id="s-key"></select></label>
       <label class="field">Scale <select id="s-scale"></select></label>
@@ -51,6 +72,7 @@
         <h1 id="title"></h1>
         <p class="best"><span id="best"></span> <button id="resume" class="link" hidden></button></p>
       </div>
+      <p id="note" class="note"></p>
       <div class="neck-scroll"><div id="neck"></div></div>
       <div id="tab" class="tab" role="img"></div>
       <div id="chordlane" class="chordlane">
@@ -141,6 +163,20 @@
     </div>
   </div>
 </footer>
+<dialog id="tab-dialog" aria-labelledby="tab-title">
+  <form method="dialog">
+    <h2 id="tab-title"></h2>
+    <p>Paste text tab with six lines per row, high E on top. It’s saved in this browser only and never uploaded.</p>
+    <textarea id="tab-text" rows="12" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Tab" placeholder="e|-----------------|&#10;B|-----------------|&#10;G|-----------------|&#10;D|-------0---2----|&#10;A|---2-------------|&#10;E|-0---------------|"></textarea>
+    <label class="field">Rhythm <select id="tab-timing"></select></label>
+    <p id="tab-error" class="error" role="alert"></p>
+    <div class="row">
+      <button class="plain fill" id="tab-save" value="save">Save tab</button>
+      <button class="plain" value="cancel" formnovalidate>Cancel</button>
+      <button class="plain" id="tab-delete" value="delete">Delete tab</button>
+    </div>
+  </form>
+</dialog>
 <div id="tip" class="tip" hidden></div>
 </body>
 </html>

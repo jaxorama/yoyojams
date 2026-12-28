@@ -14,6 +14,8 @@
   }
 }
 #practice { --rest: 516px; }
+#practice:has(#note:not([hidden])) { --rest: 552px; }
+#practice:has(#setup-songs:not([hidden])) { --rest: 578px; }
 #practice:has(#tab[hidden]) { --rest: 572px; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -40,7 +42,7 @@ h2 { font: 600 1.1rem/1.2 var(--narrow); }
 
 main { flex: 1; padding: 0 20px 14px; display: flex; flex-direction: column; }
 #practice { flex: 1; display: flex; flex-direction: column; gap: 12px; }
-.setup { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.setup { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; }
 .field { display: grid; gap: 3px; font-size: .82rem; color: var(--soft); min-width: 0; }
 select { min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-size: 1rem; }
 .seg { display: flex; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--panel); width: fit-content; }
@@ -50,6 +52,7 @@ select { min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid v
 .seg button:focus-visible { outline-offset: -3px; }
 
 .stage { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; gap: 10px; padding: 12px 18px; border-radius: 16px; background: var(--panel); min-width: 0; }
+.note { color: var(--soft); max-width: 115ch; }
 .stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 20px; }
 .best { color: var(--soft); font-variant-numeric: tabular-nums; }
 .link { border: 0; background: none; padding: 8px 4px; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
@@ -70,6 +73,7 @@ select { min-height: 44px; max-width: 100%; padding: 0 10px; border: 1px solid v
 .tab::before { content: ""; position: absolute; left: 0; right: 0; top: 9px; height: 92px; background: repeating-linear-gradient(var(--line) 0 1px, transparent 1px 18px); }
 .tab::after { content: ""; position: absolute; left: 141px; top: 0; bottom: 0; width: 38px; border: 2px solid var(--accent); border-radius: 10px; }
 .tab rect { fill: var(--panel); } .tab text { fill: var(--ink); font: 600 18px var(--narrow); text-anchor: middle; dominant-baseline: central; }
+.tab line { stroke: var(--soft); }
 .tab .root { fill: var(--accent); }
 
 .chordlane { display: grid; grid-template-columns: auto 1fr; gap: 12px 28px; align-items: center; }
@@ -127,12 +131,23 @@ input[type=range] { width: 100%; height: 26px; margin: 0; touch-action: pan-y; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } th { font-weight: 400; color: var(--soft); }
 th, td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--grid); } .n { text-align: right; white-space: nowrap; }
 td .link { text-align: left; } td .link[aria-pressed="true"] { text-decoration: none; }
+.setup-actions { display: flex; flex-wrap: wrap; gap: 8px; align-self: end; }
+a.plain { display: inline-flex; align-items: center; text-decoration: none; }
+.setup .plain { background: var(--panel); white-space: nowrap; }
+.plain.fill { background: var(--accent); color: var(--on-accent); }
+.error { color: var(--accent); font-weight: 600; } .error:empty { display: none; }
+dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border: 0; border-radius: 16px; padding: 20px; background: var(--panel); color: var(--ink); }
+dialog::backdrop { background: rgb(8 19 15 / .6); } dialog form { display: grid; gap: 12px; justify-items: start; }
+textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--body); color: var(--ink); font: 15px/1.35 ui-monospace, Consolas, Menlo, monospace; white-space: pre; overflow: auto; }
 .plain { min-height: 44px; padding: 0 16px; border: 1px solid var(--accent); border-radius: 8px; background: none; color: var(--accent); font-weight: 600; } .row { display: flex; flex-wrap: wrap; gap: 10px; }
 .tip { position: fixed; z-index: 5; pointer-events: none; padding: 6px 10px; border-radius: 8px; background: var(--deck); color: var(--deck-ink); font-size: .88rem; }
 summary { cursor: pointer; color: var(--soft); }
 
 @media (max-width: 1240px) {
   #practice { --rest: 572px; }
+  #practice:has(#note:not([hidden])) { --rest: 608px; }
+  #practice:has(#setup-songs:not([hidden])) { --rest: 634px; }
+  .setup-actions { flex-wrap: nowrap; } .setup .plain { padding: 0 11px; }
   #practice:has(#tab[hidden]) { --rest: 626px; }
   .deck { grid-template-columns: auto 1fr; gap: 8px 24px; }
   .drums { grid-column: 1 / -1; grid-template-columns: minmax(200px, 1.2fr) 1fr 1fr auto; align-items: center; }
@@ -152,13 +167,19 @@ summary { cursor: pointer; color: var(--soft); }
 @media (max-width: 560px) {
   #neck svg { min-width: 0; max-height: none; }
   .top, main, .deck { padding-left: 12px; padding-right: 12px; }
-  .tabs button { padding: 0 12px; } .stage { padding: 12px; }
+  .top { flex-wrap: nowrap; flex-direction: column; align-items: stretch; } .tabs { position: relative; scrollbar-width: none; overflow-x: auto; margin: 0 -12px; padding: 0 12px; }
+  .tabs button { padding: 0 12px; flex-shrink: 0; } .setup-actions { grid-column: 1 / -1; }
+  #setup-fingers .field:first-child, #setup-songs .field:first-child { grid-column: 1 / -1; } .stage { padding: 12px; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; } #setup-scales .field:nth-child(3) { grid-column: 1 / -1; } .setup select { width: 100%; }
   .transport { display: grid; grid-template-columns: 1fr 1fr; } .tempo { grid-column: 1 / -1; order: -1; }
   .play { width: 100%; height: 112px; border-radius: 16px; }
   .chordlane { grid-template-columns: 1fr; } .rhythm { gap: 2px; } .rhythm i { font-size: .8rem; } .rhythm small { font-size: .6rem; } .rhythm i:nth-child(4n+1) { margin-left: 2px; }
+  #setup-songs .seg button { padding: 0 9px; white-space: nowrap; }
   .bars.long { grid-template-columns: repeat(4, 1fr); }
   .bars li { padding: 6px 8px; font-size: 1.05rem; } .bars small { display: block; margin: 0 !important; }
   .tab::after { left: 61px; }
 }
 @media (prefers-reduced-motion: no-preference) { .tabs button, .play { transition: background .15s; } }
+@media (max-width: 900px) { .setup-actions { flex-wrap: wrap; } }
+/* Short tablets: once playing, the instructions make way so the whole tab is visible. */
+@media (min-width: 901px) and (max-height: 720px) { body:has(#play[aria-pressed="true"]) #note { display: none; } }

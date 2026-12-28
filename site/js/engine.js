@@ -17,7 +17,7 @@ export class Engine {
 
   /**
    * hooks.barStart(bar)  -> { bpm, fill } as each bar is scheduled
-   * hooks.beatNotes(beat) -> [{ at, dur, midi, level, muted, ...anything the screen needs }]
+   * hooks.beatNotes(beat) -> [{ at, dur, midi or chord: [midi], ring, level, muted, ...anything the screen needs }]
    * hooks.stopped()       -> playback ended for any reason
    */
   constructor(hooks) { this.hooks = hooks; this.volumes = { drums: 0.8, guide: 0.4 }; }
@@ -174,7 +174,8 @@ export class Engine {
     for (const n of this.hooks.beatNotes(beat)) {
       const at = swung && !n.straight ? swing(n.at) : n.at;
       const time = t + at * len;
-      if (n.midi != null) this.#play(this.#pluck(n.midi), 'guide', time, n.level ?? 1, { dur: n.muted ? 0.07 : Math.max(0.08, n.dur * len) });
+      const pitches = n.chord ?? (n.midi == null ? [] : [n.midi]);
+      for (const midi of pitches) this.#play(this.#pluck(midi), 'guide', time, (n.level ?? 1) / Math.sqrt(pitches.length), { dur: n.muted ? 0.07 : Math.max(0.08, (n.ring ?? n.dur) * len) });
       this.queue.push({ ...n, time, type: 'note', length: n.dur * len });
     }
     this.nextTime += len;

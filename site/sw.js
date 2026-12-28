@@ -1,7 +1,7 @@
 // Offline support: use the network when there is one, otherwise the saved copy.
-const CACHE = 'yoyojams-1';
+const CACHE = 'yoyojams-2';
 const FILES = ['./', 'css/style.css', 'manifest.webmanifest', 'icon-180.png', 'avatar.svg',
-  ...['app', 'draw', 'engine', 'grooves', 'speed', 'store', 'theory'].map((n) => `js/${n}.js`),
+  ...['app', 'draw', 'engine', 'fingers', 'grooves', 'songs', 'speed', 'store', 'theory'].map((n) => `js/${n}.js`),
   ...['kick', 'snare', 'hat', 'hatopen', 'ride', 'crash', 'tomhi', 'tomlo', 'stick', 'bell'].map((n) => `samples/${n}.wav`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()
