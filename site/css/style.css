@@ -138,6 +138,12 @@ summary { cursor: pointer; color: var(--soft); }
   .drums { grid-column: 1 / -1; grid-template-columns: minmax(200px, 1.2fr) 1fr 1fr auto; align-items: center; }
   .drums .wide, .checks { grid-column: auto; }
 }
+@media (min-width: 901px) and (max-width: 1240px) {
+  .setup { flex-wrap: nowrap; }
+  .field { flex: 0 1 auto; white-space: nowrap; }
+  .field:has(.seg) { flex-shrink: 0; }
+  .field select { width: 100%; }
+}
 @media (max-width: 900px) {
   .deck { position: static; grid-template-columns: 1fr; }
   .drums { grid-template-columns: 1fr 1fr; } .drums .wide, .checks { grid-column: 1 / -1; }

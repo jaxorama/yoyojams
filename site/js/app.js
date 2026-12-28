@@ -423,4 +423,4 @@ addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setT
 
 $('play').title = 'Space'; $('nailed').title = 'N'; $('toofast').title = 'F'; $('tap').title = 'T';
 showTempo(); showPlan(); showView(S.view);
-if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) navigator.serviceWorker.register('sw.js');
+if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is optional */ });
