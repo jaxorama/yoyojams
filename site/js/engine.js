@@ -17,7 +17,7 @@ export class Engine {
 
   /**
    * hooks.barStart(bar)  -> { bpm, fill } as each bar is scheduled
-   * hooks.beatNotes(beat) -> [{ at, dur, midi or chord: [midi], ring, level, muted, ...anything the screen needs }]
+   * hooks.beatNotes(beat) -> [{ at, dur, midi or pitches: [midi], ring, level, muted, ...anything the screen needs }]
    * hooks.stopped()       -> playback ended for any reason
    */
   constructor(hooks) { this.hooks = hooks; this.volumes = { drums: 0.8, guide: 0.4 }; }
@@ -143,7 +143,12 @@ export class Engine {
     if (this.nextTime < now - 0.05) this.nextTime = now + 0.05; // the device slept: pick up cleanly
     // Background tabs only get a timer about once a second, so look further ahead there.
     const ahead = document.hidden ? 1.6 : 0.15;
-    while (this.playing && this.nextTime < now + ahead) this.#scheduleBeat();
+    try {
+      while (this.playing && this.nextTime < now + ahead) this.#scheduleBeat();
+    } catch (err) {
+      this.stop(); // silence beats noise if something goes wrong
+      throw err;
+    }
   }
 
   #scheduleBeat() {
@@ -170,16 +175,17 @@ export class Engine {
     if (inBar === 0 && this.markOne) this.#drum('bell', t, 1);
     this.queue.push({ time: t, type: 'beat', beat: inBar, bar, length: len });
 
+    // Move on before asking for notes, so an error there can never replay this beat.
+    this.nextTime += len;
+    this.beat++;
     const swung = groove.swing && this.stretch === 1;
     for (const n of this.hooks.beatNotes(beat)) {
       const at = swung && !n.straight ? swing(n.at) : n.at;
       const time = t + at * len;
-      const pitches = n.chord ?? (n.midi == null ? [] : [n.midi]);
+      const pitches = n.pitches ?? (n.midi == null ? [] : [n.midi]);
       for (const midi of pitches) this.#play(this.#pluck(midi), 'guide', time, (n.level ?? 1) / Math.sqrt(pitches.length), { dur: n.muted ? 0.07 : Math.max(0.08, (n.ring ?? n.dur) * len) });
       this.queue.push({ ...n, time, type: 'note', length: n.dur * len });
     }
-    this.nextTime += len;
-    this.beat++;
   }
 
   /** Audible position on the audio clock, allowing for speaker or headphone delay. */

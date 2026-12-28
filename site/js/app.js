@@ -145,7 +145,7 @@ function beatNotes(beat) {
       const idx = noteIdx++ % len;
       let ring = 1;
       while (ring < 16 && !slots[(idx + ring) % len].length) ring++;
-      return { gen, at: i / rate, dur: 1 / rate, ring: ring / rate, idx, chord: slots[idx].map((n) => n.midi), straight: rate % 3 === 0 };
+      return { gen, at: i / rate, dur: 1 / rate, ring: ring / rate, idx, pitches: slots[idx].map((n) => n.midi), straight: rate % 3 === 0 };
     });
   }
   const chord = Math.floor((beat - chordFrom) / (4 * S.chords.change)) % ex.chords.length;
