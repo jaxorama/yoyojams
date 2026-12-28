@@ -1,0 +1,12 @@
+{
+  "name": "yoyojams",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "start:lan": "node tools/serve.mjs --lan",
+    "test": "node --test",
+    "samples": "node tools/make-samples.mjs",
+    "deploy": "cf deploy site"
+  }
+}

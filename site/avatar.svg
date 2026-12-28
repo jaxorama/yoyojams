@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd35c"/><stop offset="1" stop-color="#d9480f"/></linearGradient>
+    <radialGradient id="burst"><stop offset=".3" stop-color="#f2a24a"/><stop offset=".75" stop-color="#a93a12"/><stop offset="1" stop-color="#2b0f08"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#2a5a4c"/>
+  <path d="M150 0h212l110 512H40z" fill="#3c7a67"/>
+  <!-- jacket, shirt, choker -->
+  <path d="M40 512c4-86 44-128 132-142h168c88 14 128 56 132 142z" fill="#15171b"/>
+  <path d="M200 366h112l-56 120z" fill="#33383f"/>
+  <path d="M196 362l-58 26 40 26-14 24 80 74zM316 362l58 26-40 26 14 24-80 74z" fill="#272b31" stroke="#0a0b0d" stroke-width="4"/>
+  <g fill="#dfe5e8"><circle cx="160" cy="392" r="5"/><circle cx="184" cy="420" r="5"/><circle cx="188" cy="452" r="5"/><circle cx="352" cy="392" r="5"/><circle cx="328" cy="420" r="5"/><circle cx="324" cy="452" r="5"/></g>
+  <path d="M214 312h84v62q-42 26-84 0z" fill="#c98a5e"/>
+  <path d="M210 346q46 24 92 0v20q-46 24-92 0z" fill="#0d0e10"/>
+  <g fill="#dfe5e8"><path d="M222 362l6-15 6 18zM248 368l6-16 7 16zM276 365l7-17 5 13z"/></g>
+  <!-- hair behind, face, ears -->
+  <path d="M256 62c-98 0-140 66-134 152 2 52-8 92-22 122 38 6 60-4 74-20h164c14 16 36 26 74 20-14-30-24-70-22-122 6-86-36-152-134-152z" fill="#111318"/>
+  <circle cx="152" cy="240" r="20" fill="#c98a5e"/><circle cx="360" cy="240" r="20" fill="#c98a5e"/>
+  <circle cx="362" cy="268" r="9" fill="none" stroke="#dfe5e8" stroke-width="5"/>
+  <path d="M154 190h204v54c0 62-44 100-102 100s-102-38-102-100z" fill="#dda071"/>
+  <path d="M146 214c-6-92 40-128 110-128s116 36 110 128l-22-34-14 30-22-34-20 32-24-34-22 34-22-32-20 32-18-30z" fill="#111318"/>
+  <path d="M176 116q36-30 84-26" fill="none" stroke="#4a5563" stroke-width="8" stroke-linecap="round"/>
+  <!-- glasses -->
+  <g fill="url(#lens)" stroke="#35c4bd" stroke-width="11"><rect x="168" y="204" width="76" height="58" rx="27"/><rect x="268" y="204" width="76" height="58" rx="27"/></g>
+  <path d="M244 226q12-9 24 0M168 224l-16-5M344 224l16-5" fill="none" stroke="#35c4bd" stroke-width="11" stroke-linecap="round"/>
+  <path d="M186 238l22-22M286 238l22-22" stroke="#fff" stroke-opacity=".75" stroke-width="6" stroke-linecap="round"/>
+  <!-- shout -->
+  <path d="M214 282q42-14 84 0-4 48-42 48t-42-48z" fill="#5a1414"/><path d="M220 283q36-10 72 0l-3 11q-33-7-66 0z" fill="#fff"/><path d="M232 318q24-16 48 0-10 12-24 12t-24-12z" fill="#e0605e"/>
+  <!-- guitar -->
+  <ellipse cx="112" cy="494" rx="112" ry="72" transform="rotate(-24 112 494)" fill="url(#burst)" stroke="#2b0f08" stroke-width="5"/>
+  <path d="M96 470l86-26 26 32-70 36H92z" fill="#f0ead8"/>
+  <g transform="rotate(-28 170 466)"><rect x="150" y="450" width="270" height="30" fill="#4a281d"/>
+    <path d="M190 450v30M225 450v30M260 450v30M295 450v30M330 450v30M365 450v30M398 450v30" stroke="#cfc8b8" stroke-width="4"/>
+    <path d="M418 446l70-14q18 4 14 24-6 26-30 28l-54-2z" fill="#e0a050" stroke="#8a5a20" stroke-width="3"/>
+    <g fill="#eef2f3"><circle cx="436" cy="440" r="6"/><circle cx="455" cy="436" r="6"/><circle cx="474" cy="433" r="6"/></g>
+    <path d="M150 459h330M150 465h330M150 471h330" stroke="#eee" stroke-width="1.6"/></g>
+</svg>

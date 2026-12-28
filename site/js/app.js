@@ -1,0 +1,426 @@
+import * as T from './theory.js';
+import { GROOVES } from './grooves.js';
+import { Engine } from './engine.js';
+import { SpeedPlan, clampBpm } from './speed.js';
+import { Store, dayKey } from './store.js';
+import { drawNeck, drawTab, tabShift, drawDays, drawTempoLine } from './draw.js';
+
+const $ = (id) => document.getElementById(id);
+const store = new Store();
+const DEFAULTS = {
+  view: 'scales', bpm: 90, groove: 'rock', drums: 0.8, guideScales: 0.35, guideChords: 0.5,
+  countIn: true, markOne: false, autoHalf: true,
+  scales: { key: 9, scale: 'minorPent', shape: 1, pattern: 'updown', rate: 2, labels: 'name' },
+  chords: { key: 9, prog: 'metal', rhythm: 'eighths', change: 1, root: 'closest', tuning: 'standard' },
+  plan: { mode: 'manual', start: 80, target: 120, inc: 5, back: 3, bars: 4 },
+};
+const saved = store.data.settings ?? {};
+const S = { ...DEFAULTS, ...saved };
+for (const k of ['scales', 'chords', 'plan']) S[k] = { ...DEFAULTS[k], ...saved[k] };
+
+const plan = new SpeedPlan(S.plan);
+const engine = new Engine({ barStart, beatNotes, stopped });
+Object.assign(engine, { bpm: S.bpm, groove: S.groove, countIn: S.countIn, markOne: S.markOne, autoHalf: S.autoHalf });
+
+let gen = 0;            // bumped whenever the exercise changes, so stale screen events are ignored
+let ex = null;          // current exercise: { id, label, seq | chords, ... }
+let noteIdx = 0, chordFrom = 0;
+let played = null;      // { id, label } once the current exercise has actually been heard
+let lastNote = null, lastLog = null, practiceFrom = 0, selectedEx = null, shownStep = null;
+
+/* ---------- exercise ---------- */
+
+const RATE_NAMES = { 1: 'quarters', 2: 'eighths', 3: 'triplets', 4: 'sixteenths', 6: 'sextuplets' };
+
+function build() {
+  gen++; noteIdx = 0; lastNote = null; played = null;
+  chordFrom = engine.playing && engine.beat > 0 ? engine.beat - (engine.beat % 4) : 0;
+  plan.reset();
+  if (S.view === 'chords') buildChords(); else buildScale();
+  $('title').textContent = ex.title;
+  $('setup-scales').hidden = $('tab').hidden = S.view === 'chords';
+  $('setup-chords').hidden = $('chordlane').hidden = S.view !== 'chords';
+  $('guide-label').textContent = S.view === 'chords' ? 'Root notes' : 'Guide notes';
+  $('v-guide').value = guideVolume();
+  engine.setVolume('guide', guideVolume());
+  showBest(); showVerdict();
+}
+
+function buildScale() {
+  const c = S.scales, scale = T.SCALES[c.scale], key = T.keyName(c.key, scale.minor);
+  c.shape = Math.min(c.shape, T.shapeCount(c.scale));
+  $('s-key').innerHTML = options((scale.minor ? T.MINOR_KEYS : T.MAJOR_KEYS).map((n, i) => [i, n]), c.key);
+  $('s-shape').innerHTML = Array.from({ length: T.shapeCount(c.scale) }, (_, i) =>
+    `<button data-shape="${i + 1}" aria-pressed="${i + 1 === c.shape}" aria-label="Shape ${i + 1}">${i + 1}</button>`).join('');
+  const { seq, shown } = T.buildExercise(c);
+  const name = scale.name.toLowerCase();
+  ex = {
+    id: `scale|${c.scale}|${c.shape}|${c.pattern}|${c.rate}`,
+    label: `${scale.name}, shape ${c.shape}, ${T.PATTERNS[c.pattern].toLowerCase()}, ${RATE_NAMES[c.rate]}`,
+    title: `${key} ${name}, shape ${c.shape}`, seq,
+  };
+  $('neck').innerHTML = drawNeck(shown, { compact: narrow.matches, label: c.labels, describe: `Fretboard showing ${ex.title}` });
+  $('tab').innerHTML = drawTab(seq);
+  $('tab').setAttribute('aria-label', `Tab for ${ex.title}, ${T.PATTERNS[c.pattern].toLowerCase()}`);
+  moveTab(0);
+}
+
+function buildChords() {
+  const c = S.chords, prog = T.PROGRESSIONS[c.prog], key = T.keyName(c.key, prog.minor);
+  $('c-key').innerHTML = options((prog.minor ? T.MINOR_KEYS : T.MAJOR_KEYS).map((n, i) => [i, n]), c.key);
+  const chords = T.buildProgression({ prog: c.prog, key: c.key, rootOn: c.root, tuning: c.tuning });
+  const rhythm = T.RHYTHMS[c.rhythm], every = { 2: '2 bars', 1: 'bar', 0.5: 'half bar' }[c.change];
+  ex = {
+    id: `chord|${c.prog}|${c.rhythm}|${c.change}|${c.root}|${c.tuning}`,
+    label: `${prog.name}, ${rhythm.name.toLowerCase()}, change every ${every}${{ closest: '', 6: ', 6th-string roots', 5: ', 5th-string roots' }[c.root]}${c.tuning === 'dropD' ? ', drop D' : ''}`,
+    title: `${key} ${prog.minor ? 'minor' : 'major'}: ${prog.name}`, chords, steps: rhythm.steps,
+  };
+  $('neck').innerHTML = drawNeck(chords.flatMap((ch) => ch.notes.map((n) => ({ ...n, finger: n.role }))),
+    { compact: narrow.matches, tuning: c.tuning, label: 'finger', describe: `Fretboard showing power chords for ${ex.title}` });
+  $('bars').innerHTML = chords.map((ch) => `<li>${ch.name}<small>${ch.degree}</small></li>`).join('');
+  $('bars').classList.toggle('long', chords.length > 4);
+  $('rhythm').innerHTML = [...rhythm.steps].map((s, i) => s === '.' ? '<i></i>'
+    : `<i class="hit">${i % 2 ? '↑' : '↓'}<small>${s === 'm' ? 'mute' : 'open'}</small></i>`).join('');
+  $('rhythm').setAttribute('aria-label', `One bar of ${rhythm.name.toLowerCase()}`);
+  showChord(0);
+}
+
+/* ---------- engine hooks (run slightly ahead of what is heard) ---------- */
+
+function barStart(bar) {
+  const bpm = bar > 0 ? plan.barEnded(engine.bpm) : engine.bpm;
+  return { bpm, fill: plan.auto && plan.lastBarBeforeChange(bpm) };
+}
+
+function beatNotes(beat) {
+  if (S.view !== 'chords') {
+    const rate = S.scales.rate;
+    return Array.from({ length: rate }, (_, i) => {
+      const idx = noteIdx++ % ex.seq.length;
+      return { gen, at: i / rate, dur: 1 / rate, idx, midi: ex.seq[idx].midi, straight: rate % 3 === 0 };
+    });
+  }
+  const chord = Math.floor((beat - chordFrom) / (4 * S.chords.change)) % ex.chords.length;
+  return [0, 1, 2, 3].map((i) => {
+    const step = (beat % 4) * 4 + i, mark = ex.steps[step];
+    if (mark === '.') return { gen, at: i / 4, dur: 0.25, step, chord };
+    let end = step + 1;
+    while (end < 16 && ex.steps[end] === '.') end++;
+    return { gen, at: i / 4, dur: (end - step) / 4, step, chord, midi: ex.chords[chord].midi, muted: mark === 'm', level: mark === 'm' ? 0.7 : 1 };
+  });
+}
+
+function stopped() {
+  commitPractice();
+  releaseWake();
+  S.bpm = engine.bpm; persist();
+  setLights(-1); showPlay(); showTempo();
+  document.querySelectorAll('.on').forEach((n) => n.classList.remove('on'));
+  if (S.view === 'chords') showChord(0); else { lastNote = null; moveTab(0); }
+  showVerdict(); showPlanStatus();
+}
+
+/* ---------- screen that follows the music ---------- */
+
+function frame() {
+  if (!engine.playing) return;
+  for (const e of engine.due()) {
+    if (e.type === 'count') { setLights(e.n - 1, true); say('Get ready…'); }
+    else if (e.type === 'beat') {
+      setLights(e.beat);
+      if (e.beat === 0) { showTempo(); showPlanStatus(); if (performance.now() - practiceFrom > 15000) commitPractice(); }
+    } else if (e.gen === gen) {
+      if (!played) { played = { id: ex.id, label: ex.label }; showVerdict(); }
+      if (e.idx != null) { lastNote = e; lightNote(ex.seq[e.idx]); }
+      else { if (e.chord !== shownStep?.chord) showChord(e.chord); lightStep(e.step); shownStep = e; }
+    }
+  }
+  if (lastNote) {
+    const smooth = !reduceMotion.matches ? Math.min(1, (engine.heardTime() - lastNote.time) / lastNote.length) : 0;
+    moveTab(lastNote.idx + smooth);
+  }
+  requestAnimationFrame(frame);
+}
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const narrow = matchMedia('(max-width: 560px)');
+
+function moveTab(pos) {
+  const svg = $('tab').firstElementChild;
+  if (svg) svg.style.transform = `translate3d(${tabShift(pos, narrow.matches ? 80 : 160)}px,0,0)`;
+}
+narrow.addEventListener('change', () => { if (S.view !== 'progress') build(); });
+let litDot = null;
+function lightNote(n) {
+  litDot?.classList.remove('on');
+  litDot = $('neck').querySelector(`[data-at="${n.string}-${n.fret}"]`);
+  litDot?.classList.add('on');
+}
+function lightStep(step) {
+  $('rhythm').querySelector('.on')?.classList.remove('on');
+  $('rhythm').children[step].classList.add('on');
+}
+function showChord(i) {
+  const { chords } = ex, now = chords[i], next = chords[(i + 1) % chords.length];
+  shownStep = { chord: i };
+  $('now').textContent = now.name;
+  $('next').textContent = `Next: ${next.name}`;
+  [...$('bars').children].forEach((li, k) => li.classList.toggle('on', k === i));
+  const at = (c) => new Set(c.notes.map((n) => `${n.string}-${n.fret}`)), a = at(now), b = at(next);
+  $('neck').querySelectorAll('.dot').forEach((d) => {
+    const on = a.has(d.dataset.at), soon = !on && b.has(d.dataset.at);
+    d.style.display = on || soon ? '' : 'none';
+    d.classList.toggle('upcoming', soon);
+    d.classList.toggle('root', on && now.notes.some((n) => n.role === '1' && `${n.string}-${n.fret}` === d.dataset.at));
+  });
+}
+function setLights(n, count = false) {
+  [...$('lights').children].forEach((l, i) => { l.classList.toggle('on', i === n); l.classList.toggle('count', count && i === n); });
+}
+
+/* ---------- controls ---------- */
+
+const options = (pairs, current) => pairs.map(([v, n]) => `<option value="${v}"${String(v) === String(current) ? ' selected' : ''}>${n}</option>`).join('');
+const named = (obj) => Object.entries(obj).map(([k, v]) => [k, v.name ?? v]);
+const guideVolume = () => (S.view === 'chords' ? S.guideChords : S.guideScales);
+const say = (text) => { if ($('status').textContent !== text) $('status').textContent = text; $('undo').hidden = true; noticeUntil = 0; };
+let noticeUntil = 0;
+function notice(text, undo = false) { say(text); $('undo').hidden = !undo; noticeUntil = performance.now() + 6000; }
+function persist() { if (!store.saveSettings(S)) notice('This browser is blocking storage, so nothing will be remembered.'); }
+
+function showPlay() { $('play').textContent = engine.playing ? 'Stop' : 'Play'; $('play').setAttribute('aria-pressed', engine.playing); }
+function showTempo() { $('bpm').value = engine.bpm; $('bpm-slider').value = engine.bpm; }
+function showVerdict() { $('nailed').disabled = $('toofast').disabled = !played; }
+
+function showBest() {
+  const best = store.best(ex.id);
+  $('best').textContent = best ? `Best clean tempo: ${best} BPM` : 'No clean tempo saved yet';
+  const from = clampBpm(best * 0.9);
+  $('resume').hidden = !best || from === engine.bpm;
+  $('resume').textContent = `Start at ${from}`;
+}
+
+function showPlan() {
+  const { mode } = S.plan;
+  $('mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+  $('plan-manual').hidden = mode !== 'manual'; $('plan-auto').hidden = mode === 'manual';
+  $('back-field').hidden = mode !== 'stepback';
+  for (const k of ['start', 'target', 'inc', 'back', 'bars']) $(`p-${k}`).value = S.plan[k];
+  showPlanStatus();
+}
+
+function showPlanStatus() {
+  if (performance.now() < noticeUntil) return;
+  if (!plan.auto) return say('');
+  if (S.plan.start >= S.plan.target) return say('Set the target above the start tempo.');
+  if (!engine.playing) return say(`Goes from ${S.plan.start} to ${S.plan.target} BPM.`);
+  const next = plan.next(engine.bpm), left = plan.barsLeft();
+  say(next === engine.bpm ? `Target reached. Holding at ${engine.bpm} BPM.` : `${next} BPM in ${left} ${left === 1 ? 'bar' : 'bars'}`);
+}
+
+function setBpm(n) {
+  engine.bpm = S.bpm = clampBpm(n);
+  plan.reset();
+  if (plan.auto && !engine.playing) { S.plan.start = engine.bpm; showPlan(); }
+  showTempo(); showBest(); showPlanStatus(); persist();
+}
+
+async function toggle() {
+  if (engine.playing) return engine.stop();
+  plan.reset();
+  if (plan.auto) engine.bpm = S.plan.start;
+  showTempo();
+  noteIdx = 0; chordFrom = 0; lastNote = null; noticeUntil = 0;
+  $('play').textContent = 'Loading';
+  try {
+    await engine.start();
+  } catch {
+    showPlay();
+    return notice('The drums could not load. Check the connection and press Play again.');
+  }
+  showPlay();
+  if (!engine.playing) return;
+  practiceFrom = performance.now();
+  keepAwake(); showPlanStatus();
+  requestAnimationFrame(frame);
+}
+
+function commitPractice() {
+  if (!practiceFrom) return;
+  const now = performance.now();
+  store.addPractice((now - practiceFrom) / 1000);
+  practiceFrom = engine.playing ? now : 0;
+}
+
+function verdict(result) {
+  if (!played) return;
+  const bpm = engine.bpm, before = store.best(played.id);
+  const ok = store.log(played.id, played.label, bpm, result);
+  lastLog = store.data.logs.at(-1).uid;
+  if (result === 'fast') {
+    engine.bpm = S.bpm = clampBpm(bpm - 5);
+    plan.reset(); showTempo();
+  }
+  showBest();
+  if (!ok) return notice('This browser is blocking storage, so that was not saved.');
+  notice(result === 'fast' ? `Dropped to ${engine.bpm} BPM.` : bpm > before ? `Saved ${bpm} BPM. That’s your best on this one.` : `Saved ${bpm} BPM.`, true);
+}
+
+const taps = [];
+function tap() {
+  const now = performance.now();
+  if (taps.length && now - taps.at(-1) > 2000) taps.length = 0;
+  taps.push(now);
+  if (taps.length > 5) taps.shift();
+  if (taps.length > 1) setBpm(60000 / ((taps.at(-1) - taps[0]) / (taps.length - 1)));
+}
+
+let wake = null;
+async function keepAwake() { try { wake = await navigator.wakeLock?.request('screen'); if (!engine.playing) releaseWake(); } catch { /* not allowed right now */ } }
+function releaseWake() { wake?.release(); wake = null; }
+
+function showView(view) {
+  if (view !== S.view && engine.playing) engine.stop();
+  S.view = view; persist();
+  document.querySelectorAll('[data-view]').forEach((b) => b.dataset.view === view ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  const progress = view === 'progress';
+  $('progress').hidden = !progress; $('practice').hidden = $('deck').hidden = progress;
+  if (progress) showProgress(); else build();
+}
+
+/* ---------- progress page ---------- */
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const when = (iso) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+function duration(secs) {
+  const m = Math.round(secs / 60);
+  return secs > 0 && m === 0 ? 'Under 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+
+function showProgress() {
+  const days = Array.from({ length: 14 }, (_, i) => {
+    const date = new Date(); date.setHours(12, 0, 0, 0); date.setDate(date.getDate() - 13 + i);
+    return { date, secs: store.data.practice[dayKey(date)] ?? 0 };
+  });
+  const list = store.exercises();
+  const week = days.slice(-7).reduce((s, d) => s + d.secs, 0);
+  $('tiles').innerHTML = [[duration(days[13].secs), 'Practised today'], [duration(week), 'Last 7 days'], [list.length, 'Exercises with a clean tempo']]
+    .map(([v, n]) => `<div><dt>${n}</dt><dd>${v}</dd></div>`).join('');
+  drawDays($('chart-days'), days);
+
+  const chosen = list.find((e) => e.ex === selectedEx) ?? list[0];
+  $('line-title').textContent = chosen ? `Clean tempo (BPM): ${chosen.label}` : 'Clean tempo';
+  drawTempoLine($('chart-line'), chosen?.logs ?? []);
+  $('line-details').hidden = !chosen;
+  $('line-table').innerHTML = chosen ? `<table><tr><th>Date</th><th class="n">Clean BPM</th></tr>${[...chosen.logs].reverse()
+    .map((l) => `<tr><td>${when(l.at)}</td><td class="n">${l.bpm}</td></tr>`).join('')}</table>` : '';
+  $('ex-table').innerHTML = list.length ? `<table><tr><th>Exercise</th><th class="n">First</th><th class="n">Best</th><th>Last saved</th></tr>${list
+    .map((e) => `<tr><td><button class="link" data-ex="${esc(e.ex)}" aria-pressed="${e === chosen}">${esc(e.label)}</button></td><td class="n">${e.first}</td><td class="n">${e.best}</td><td>${when(e.last)}</td></tr>`).join('')}</table>`
+    : '<p class="empty">Exercises you’ve nailed will be listed here.</p>';
+}
+
+/* ---------- wiring ---------- */
+
+$('s-scale').innerHTML = options(named(T.SCALES), S.scales.scale);
+$('s-pattern').innerHTML = options(named(T.PATTERNS), S.scales.pattern);
+$('s-rate').value = S.scales.rate; $('s-labels').value = S.scales.labels;
+$('c-prog').innerHTML = options(named(T.PROGRESSIONS), S.chords.prog);
+$('c-rhythm').innerHTML = options(named(T.RHYTHMS), S.chords.rhythm);
+$('c-tuning').innerHTML = options(named(T.TUNINGS), S.chords.tuning);
+$('c-change').value = S.chords.change; $('c-root').value = S.chords.root;
+$('groove').innerHTML = options(named(GROOVES), S.groove);
+$('v-drums').value = S.drums; engine.setVolume('drums', S.drums);
+$('countin').checked = S.countIn; $('markone').checked = S.markOne; $('autohalf').checked = S.autoHalf;
+
+const bindSelect = (id, group, key, cast = String) => $(id).addEventListener('change', (e) => { S[group][key] = cast(e.target.value); persist(); build(); });
+bindSelect('s-key', 'scales', 'key', Number); bindSelect('s-scale', 'scales', 'scale'); bindSelect('s-pattern', 'scales', 'pattern');
+bindSelect('s-rate', 'scales', 'rate', Number); bindSelect('s-labels', 'scales', 'labels');
+bindSelect('c-key', 'chords', 'key', Number); bindSelect('c-prog', 'chords', 'prog'); bindSelect('c-rhythm', 'chords', 'rhythm');
+bindSelect('c-change', 'chords', 'change', Number); bindSelect('c-root', 'chords', 'root'); bindSelect('c-tuning', 'chords', 'tuning');
+
+function setShape(n) {
+  if (n > T.shapeCount(S.scales.scale)) return;
+  S.scales.shape = n; persist(); build();
+}
+$('s-shape').addEventListener('click', (e) => {
+  const n = Number(e.target.dataset.shape);
+  if (n) { setShape(n); $('s-shape').children[n - 1].focus({ preventScroll: true }); }
+});
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => showView(b.dataset.view)));
+$('play').addEventListener('click', toggle);
+document.querySelectorAll('[data-nudge]').forEach((b) => b.addEventListener('click', () => setBpm(engine.bpm + Number(b.dataset.nudge))));
+$('bpm-slider').addEventListener('input', (e) => setBpm(Number(e.target.value)));
+$('tap').addEventListener('click', tap);
+$('nailed').addEventListener('click', () => verdict('clean'));
+$('toofast').addEventListener('click', () => verdict('fast'));
+$('undo').addEventListener('click', () => { store.remove(lastLog); showBest(); notice('Removed that result.'); });
+$('resume').addEventListener('click', () => {
+  const best = store.best(ex.id), from = clampBpm(best * 0.9);
+  if (plan.auto) { S.plan.start = from; S.plan.target = Math.max(S.plan.target, clampBpm(best + 10)); }
+  setBpm(from); showPlan();
+});
+$('mode').addEventListener('click', (e) => {
+  if (!e.target.dataset.mode) return;
+  S.plan.mode = e.target.dataset.mode; plan.reset(); noticeUntil = 0;
+  if (plan.auto && !engine.playing) { engine.bpm = S.bpm = S.plan.start; showTempo(); showBest(); }
+  showPlan(); persist();
+});
+for (const k of ['start', 'target', 'inc', 'back', 'bars']) $(`p-${k}`).addEventListener('change', (e) => {
+  const { min, max } = e.target, n = Math.round(Number(e.target.value));
+  if (e.target.value !== '' && Number.isFinite(n)) S.plan[k] = Math.min(max, Math.max(min, n));
+  plan.reset();
+  if (k === 'start' && !engine.playing) { engine.bpm = S.bpm = S.plan.start; showTempo(); showBest(); }
+  showPlan(); persist();
+});
+$('groove').addEventListener('change', (e) => { engine.groove = S.groove = e.target.value; persist(); });
+$('v-drums').addEventListener('input', (e) => { S.drums = Number(e.target.value); engine.setVolume('drums', S.drums); persist(); });
+$('v-guide').addEventListener('input', (e) => {
+  S[S.view === 'chords' ? 'guideChords' : 'guideScales'] = Number(e.target.value);
+  engine.setVolume('guide', guideVolume()); persist();
+});
+for (const [id, k] of [['countin', 'countIn'], ['markone', 'markOne'], ['autohalf', 'autoHalf']])
+  $(id).addEventListener('change', (e) => { engine[k] = S[k] = e.target.checked; persist(); });
+
+$('ex-table').addEventListener('click', (e) => { if (e.target.dataset.ex) { selectedEx = e.target.dataset.ex; showProgress(); } });
+$('export').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([store.exportJson()], { type: 'application/json' }));
+  a.download = `yoyojams-${dayKey()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+});
+$('import').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const n = store.importJson(await file.text());
+    showProgress();
+    $('backup-msg').textContent = n ? `Imported ${n} ${n === 1 ? 'result' : 'results'}.` : 'Nothing new in that file.';
+  } catch (err) { $('backup-msg').textContent = err.message; }
+});
+
+// After a mouse or touch press, give the keyboard shortcuts back their keys.
+document.addEventListener('click', (e) => { if (e.detail > 0) e.target.closest?.('button')?.blur(); });
+document.addEventListener('change', (e) => { if (e.target.matches('select, [type=checkbox], [type=range]')) e.target.blur(); });
+document.addEventListener('keydown', (e) => {
+  if (S.view === 'progress' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, summary')) return;
+  if (e.key === ' ' && e.target.closest('button')) return;
+  const keys = {
+    ' ': toggle, ArrowUp: () => setBpm(engine.bpm + (e.shiftKey ? 5 : 1)), ArrowDown: () => setBpm(engine.bpm - (e.shiftKey ? 5 : 1)),
+    t: tap, n: () => verdict('clean'), f: () => verdict('fast'),
+  };
+  const act = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key]
+    ?? (S.view === 'scales' && /^[1-7]$/.test(e.key) ? () => setShape(Number(e.key)) : null);
+  if (!act || (e.repeat && !e.key.startsWith('Arrow'))) return;
+  e.preventDefault();
+  act();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && engine.playing) keepAwake(); });
+addEventListener('pagehide', commitPractice);
+let resizeTimer;
+addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (S.view === 'progress') showProgress(); else if (!engine.playing && S.view === 'scales') moveTab(0); }, 120); });
+
+$('play').title = 'Space'; $('nailed').title = 'N'; $('toofast').title = 'F'; $('tap').title = 'T';
+showTempo(); showPlan(); showView(S.view);
+if ('serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) navigator.serviceWorker.register('sw.js');
