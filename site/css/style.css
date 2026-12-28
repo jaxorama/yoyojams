@@ -13,6 +13,19 @@
     --accent: #f2a24a; --on-accent: #2a1204; --grid: #29423a; --deck: #08130f; --deck-2: #1a2e26;
   }
 }
+/* Bass mode: Lake Placid blue instead of surf green. */
+:root.bass {
+  --body: #a9c8e6; --panel: #ebf2fa; --ink: #12202f; --soft: #3f5266; --line: #90b0cf;
+  --accent: #1f3f86; --on-accent: #f3f7ff; --grid: #d0deec;
+  --deck: #111f33; --deck-2: #1f3350; --deck-ink: #e5eefa; --deck-soft: #a8bcd4;
+}
+@media (prefers-color-scheme: dark) {
+  :root.bass {
+    --body: #0e1a2b; --panel: #17273d; --ink: #e5eefa; --soft: #a8bcd4; --line: #34506f;
+    --accent: #8fc4ff; --on-accent: #0b1b30; --grid: #283f5a; --deck: #070f1b; --deck-2: #192c46;
+  }
+}
+.bass .deck { --line: #48617f; } .bass .dot:not(.root, .blue, .on, .upcoming) circle { fill: #d5e4f4; }
 #practice { --rest: 516px; }
 #practice:has(#note:not([hidden])) { --rest: 552px; }
 #practice:has(#setup-songs:not([hidden])) { --rest: 578px; }

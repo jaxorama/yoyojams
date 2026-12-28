@@ -406,6 +406,11 @@ function showView(view) {
   nav.scrollLeft = here.offsetLeft - (nav.clientWidth - here.offsetWidth) / 2; // on phones the row scrolls
   const progress = view === 'progress';
   $('instrument').hidden = progress; // progress covers both
+  const blue = isBass() && !progress;
+  document.documentElement.classList.toggle('bass', blue);
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => { // the browser's own bar
+    m.content = m.media.includes('dark') ? (blue ? '#0e1a2b' : '#0f1f19') : (blue ? '#a9c8e6' : '#b4d6c3');
+  });
   $('progress').hidden = !progress; $('practice').hidden = $('deck').hidden = progress;
   if (progress) showProgress(); else build();
 }
