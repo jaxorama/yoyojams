@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from '../site/js/theory.js';
 import { SpeedPlan } from '../site/js/speed.js';
 import { GROOVES, FILLS, hitsForBeat, swing } from '../site/js/grooves.js';
-import { EXERCISES, ORDERS, buildFingerExercise } from '../site/js/fingers.js';
+import { EXERCISES, ORDERS, exercisesFor, buildFingerExercise } from '../site/js/fingers.js';
 import { SONGS, riffSlots, parseTab } from '../site/js/songs.js';
 import { mergeBackup } from '../site/js/store.js';
 
@@ -136,4 +136,64 @@ test('saved tabs travel in backups without replacing newer ones', () => {
   const mine = { version: 1, settings: {}, logs: [], practice: {}, tabs: { a: { text: 'mine', timing: 'spacing' } } };
   const { data } = mergeBackup(mine, { version: 1, logs: [], tabs: { a: { text: 'old', timing: 'spacing' }, b: { text: 'new', timing: 'eighths' }, c: 5 } });
   assert.deepEqual(data.tabs, { a: { text: 'mine', timing: 'spacing' }, b: { text: 'new', timing: 'eighths' } });
+});
+
+/* ---------- bass ---------- */
+const BASS = T.TUNINGS.bass.midi;
+const bassFrets = (notes) => [0, 1, 2, 3].map((s) => notes.filter((n) => n.string === s).map((n) => n.fret).join('-')).join(' ');
+test('bass scale shapes match the standard one-hand patterns', () => {
+  assert.equal(bassFrets(T.buildShape('major', G, 1, 'bass')), '3-5 2-3-5 2-4-5 2-4-5');
+  assert.equal(bassFrets(T.buildShape('minor', A, 1, 'bass')), '5-7-8 5-7-8 5-7 4-5-7');
+  assert.equal(bassFrets(T.buildShape('minorPent', A, 1, 'bass')), '5-8 5-7 5-7 5-7');
+});
+test('every bass scale exercise is in key, in order and within reach', () => {
+  for (const scale in T.SCALES) for (let key = 0; key < 12; key++) for (let shape = 1; shape <= T.shapeCount(scale); shape++) {
+    const s = T.SCALES[scale], where = `${scale} ${key} ${shape}`;
+    const allowed = new Set([...s.degrees, ...(s.blue ? [s.blue[1]] : [])].map((d) => (key + T.semitone(d)) % 12));
+    const box = T.buildShape(scale, key, shape, 'bass'), f = box.map((n) => n.fret).filter(Boolean);
+    assert.ok(Math.max(...f) - Math.min(...f) <= 5, `${where} span`);
+    box.slice(1).forEach((n, i) => assert.ok(n.midi > box[i].midi && n.string >= box[i].string, `${where} order`));
+    for (const pattern in T.PATTERNS) for (const n of T.buildExercise({ scale, key, shape, pattern }, 'bass').seq) {
+      assert.ok(n.string >= 0 && n.string <= 3 && n.fret >= 0 && n.fret <= 20, `${where} ${pattern}`);
+      assert.equal(n.midi, BASS[n.string] + n.fret); assert.ok(allowed.has(n.midi % 12), where);
+    }
+  }
+});
+test('bass finger exercises stay on four strings', () => {
+  const list = exercisesFor('bass');
+  assert.ok(list.some(([k]) => k === 'alternate') && !list.some(([k]) => k === 'stretch'));
+  assert.ok(!exercisesFor('guitar').some(([k]) => k === 'alternate'));
+  for (const [ex, e] of list) for (let fret = 1; fret <= 12; fret++) for (const order of e.order ? ORDERS : ['1234'])
+    for (const n of buildFingerExercise({ ex, fret, order }, 'bass')) {
+      assert.ok(n.string >= 0 && n.string <= 3 && n.fret >= 1 && n.fret <= 20, `${ex} ${fret}`);
+      assert.equal(n.midi, BASS[n.string] + n.fret);
+    }
+});
+test('bass lines land on the right notes for every chord', () => {
+  for (const prog in T.PROGRESSIONS) for (let key = 0; key < 12; key++) for (const line in T.BASS_LINES) for (const change of [2, 1, 0.5]) for (const rootOn of ['closest', '6', '5']) for (const tuning of ['bass', 'bassDropD']) {
+    const { slots, chords } = T.buildBassLine({ prog, key, line, change, rootOn, tuning }), where = [prog, key, line, change, rootOn, tuning].join(' ');
+    assert.equal(slots.length, chords.length * 16 * change, where);
+    slots.forEach((slot, i) => {
+      const root = (key + T.semitone(T.PROGRESSIONS[prog].bars[Math.floor(i / (16 * change))])) % 12;
+      if (i % (16 * change) === 0) assert.equal(slot[0].midi % 12, root, `${where}: starts on the root`);
+      for (const n of slot) {
+        assert.ok(n.string >= 0 && n.string <= 3 && n.fret >= 0 && n.fret <= 17, `${where} fret ${n.fret}`);
+        assert.equal(n.midi, T.TUNINGS[tuning].midi[n.string] + n.fret, where);
+        const up = { 1: 0, 5: 7, 8: 0, 3: 4, '♭3': 3 }[n.role];
+        if (up !== undefined) assert.equal((n.midi - root + 120) % 12, up, `${where} ${n.role}`);
+      }
+    });
+  }
+});
+test('bass song riffs and pasted bass tab', () => {
+  for (const s of Object.values(SONGS)) {
+    const slots = riffSlots(s.bass.bars, 'bass');
+    assert.equal(slots.length, 64, s.title);
+    for (const n of slots.flat()) assert.ok(n.string >= 0 && n.string <= 3 && n.midi === BASS[n.string] + n.fret, s.title);
+  }
+  const t4 = tab('G|-----------------|', 'D|-------------2---|', 'A|-----2-----------|', 'E|-0---------------|');
+  const slots = parseTab(t4, 'spacing', 'bass');
+  assert.deepEqual(slots.map((s, i) => (s.length ? [i, s[0].string, s[0].midi] : null)).filter(Boolean), [[0, 0, 28], [4, 1, 35], [12, 2, 40]]);
+  assert.throws(() => parseTab(t4), /needs six/);
+  assert.throws(() => parseTab(tab(...Array(6).fill('|-----2---|')), 'spacing', 'bass'), /needs four/);
 });

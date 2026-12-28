@@ -7,20 +7,21 @@ export function drawNeck(notes, { tuning = 'standard', label = 'name', describe,
   const all = notes.map((n) => n.fret);
   let lo = Math.max(0, Math.min(...all) - 1), hi = Math.max(...all) + 1;
   while (hi - lo < (compact ? 5 : 8)) hi++;
-  const L = 40, W = compact ? 620 : 1200, top = 24, gap = 37, cols = hi - lo + 1, cw = (W - L) / cols;
-  const x = (f) => L + (f - lo + 0.5) * cw, y = (s) => top + (5 - s) * gap, bottom = top + 5 * gap;
+  const strings = TUNINGS[tuning].labels, last = strings.length - 1, bass = last === 3;
+  const L = 40, W = compact ? 620 : 1200, top = 24, gap = bass ? 50 : 37, mid = top + last / 2 * gap, cols = hi - lo + 1, cw = (W - L) / cols;
+  const x = (f) => L + (f - lo + 0.5) * cw, y = (s) => top + (last - s) * gap, bottom = top + last * gap;
   const woodX = lo === 0 ? L + cw : L;
-  let s = `<svg viewBox="0 0 ${W} ${bottom + 52}" role="img" aria-label="${describe}"><rect class="wood" x="${woodX}" y="${top - 18}" width="${W - woodX}" height="${5 * gap + 36}" rx="4"/>`;
-  if (lo === 0) s += `<rect class="open" x="${L}" y="${top - 18}" width="${cw}" height="${5 * gap + 36}" rx="4"/>`;
+  let s = `<svg viewBox="0 0 ${W} ${bottom + 52}" role="img" aria-label="${describe}"><rect class="wood" x="${woodX}" y="${top - 18}" width="${W - woodX}" height="${last * gap + 36}" rx="4"/>`;
+  if (lo === 0) s += `<rect class="open" x="${L}" y="${top - 18}" width="${cw}" height="${last * gap + 36}" rx="4"/>`;
   for (let f = Math.max(lo, 1); f <= hi; f++) {
-    if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) s += `<circle class="inlay" cx="${x(f)}" cy="${top + 2.5 * gap}" r="9"/>`;
-    if (f % 12 === 0) s += `<circle class="inlay" cx="${x(f)}" cy="${top + 1.5 * gap}" r="9"/><circle class="inlay" cx="${x(f)}" cy="${top + 3.5 * gap}" r="9"/>`;
+    if ([3, 5, 7, 9, 15, 17, 19, 21].includes(f)) s += `<circle class="inlay" cx="${x(f)}" cy="${mid}" r="9"/>`;
+    if (f % 12 === 0) s += `<circle class="inlay" cx="${x(f)}" cy="${mid - gap}" r="9"/><circle class="inlay" cx="${x(f)}" cy="${mid + gap}" r="9"/>`;
     s += `<line class="fret" x1="${L + (f - lo + 1) * cw}" x2="${L + (f - lo + 1) * cw}" y1="${top - 18}" y2="${bottom + 18}"/>`;
   }
   for (let f = lo; f <= hi; f++) s += `<text class="num" x="${x(f)}" y="${bottom + 38}">${f}</text>`;
   if (lo === 0) s += `<line class="nut" x1="${woodX}" x2="${woodX}" y1="${top - 18}" y2="${bottom + 18}"/>`;
-  TUNINGS[tuning].labels.forEach((t, i) => {
-    s += `<line class="string" x1="${L}" x2="${W}" y1="${y(i)}" y2="${y(i)}" stroke-width="${4.4 - i * 0.6}"/><text class="tune" x="16" y="${y(i)}">${t}</text>`;
+  strings.forEach((t, i) => {
+    s += `<line class="string" x1="${L}" x2="${W}" y1="${y(i)}" y2="${y(i)}" stroke-width="${bass ? 7 - i : 4.4 - i * 0.6}"/><text class="tune" x="16" y="${y(i)}">${t}</text>`;
   });
   const seen = new Set();
   for (const n of notes) {
@@ -34,14 +35,15 @@ export function drawNeck(notes, { tuning = 'standard', label = 'name', describe,
 }
 
 /** slots: one list of notes per step across the page. */
-export function drawTab(slots, gap, barEvery = 0) {
+export function drawTab(slots, gap, barEvery = 0, strings = 6) {
+  const height = strings * 18;
   const len = slots.length, from = lead(gap), total = len + from + Math.ceil(2300 / gap);
-  let s = `<svg width="${total * gap}" height="108">`;
+  let s = `<svg width="${total * gap}" height="${height}">`;
   for (let i = 0; i < total; i++) {
     const at = (((i - from) % len) + len) % len, x = (i + 0.5) * gap;
-    if (barEvery && at % barEvery === 0) s += `<line x1="${x - gap / 2}" x2="${x - gap / 2}" y1="9" y2="99"/>`;
+    if (barEvery && at % barEvery === 0) s += `<line x1="${x - gap / 2}" x2="${x - gap / 2}" y1="9" y2="${height - 9}"/>`;
     for (const n of slots[at]) {
-      const y = 9 + (5 - n.string) * 18;
+      const y = 9 + (strings - 1 - n.string) * 18;
       s += `<rect x="${x - 12}" y="${y - 8}" width="24" height="16"/><text x="${x}" y="${y + 1}"${n.degree === '1' ? ' class="root"' : ''}>${n.fret}</text>`;
     }
   }

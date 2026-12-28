@@ -14,6 +14,7 @@ export class Engine {
   countIn = true;
   markOne = false;
   autoHalf = true;
+  voice = 'guitar'; // or 'bass'
 
   /**
    * hooks.barStart(bar)  -> { bpm, fill } as each bar is scheduled
@@ -61,9 +62,10 @@ export class Engine {
   // Plucked string (Karplus-Strong), rendered once per pitch.
   #plucks = new Map();
   #pluck(midi) {
-    if (!this.#plucks.has(midi)) {
+    const bass = this.voice === 'bass', id = `${this.voice} ${midi}`;
+    if (!this.#plucks.has(id)) {
       const sr = this.ctx.sampleRate, period = sr / (440 * 2 ** ((midi - 69) / 12)), n = Math.floor(period - 0.5);
-      const frac = period - 0.5 - n, len = Math.round(sr * 1.6);
+      const frac = period - 0.5 - n, len = Math.round(sr * (bass ? 2.4 : 1.6));
       const buf = this.ctx.createBuffer(1, len, sr), out = buf.getChannelData(0), line = new Float32Array(n + 1);
       let lp = 0;
       for (let i = 0; i <= n; i++) { lp += 0.45 * (Math.random() * 2 - 1 - lp); line[i] = lp; }
@@ -75,11 +77,13 @@ export class Engine {
         line[p] = (cur + prev) * 0.4985;
         prev = cur;
       }
+      // Laptop and tablet speakers barely reproduce a low E, so add overtones they can.
+      if (bass) for (let i = 0; i < len; i++) out[i] = Math.tanh(out[i] * 5);
       const peak = out.reduce((m, v) => Math.max(m, Math.abs(v)), 0.01);
       for (let i = 0; i < len; i++) out[i] *= 0.8 / peak * Math.min(1, (len - i) / 2000);
-      this.#plucks.set(midi, buf);
+      this.#plucks.set(id, buf);
     }
-    return this.#plucks.get(midi);
+    return this.#plucks.get(id);
   }
 
   setVolume(bus, v) {

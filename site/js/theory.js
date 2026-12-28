@@ -10,7 +10,9 @@ export const MINOR_KEYS = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G�
 // Low string first.
 export const TUNINGS = {
   standard: { name: 'Standard', midi: [40, 45, 50, 55, 59, 64], labels: ['E', 'A', 'D', 'G', 'B', 'E'] },
-  dropD: { name: 'Drop D', midi: [38, 45, 50, 55, 59, 64], labels: ['D', 'A', 'D', 'G', 'B', 'E'] },
+  dropD: { name: 'Drop D', drop: true, midi: [38, 45, 50, 55, 59, 64], labels: ['D', 'A', 'D', 'G', 'B', 'E'] },
+  bass: { name: 'Standard', midi: [28, 33, 38, 43], labels: ['E', 'A', 'D', 'G'] },
+  bassDropD: { name: 'Drop D', drop: true, midi: [26, 33, 38, 43], labels: ['D', 'A', 'D', 'G'] },
 };
 
 export const SCALES = {
@@ -50,17 +52,37 @@ export function spell(root, degree) {
 
 export const keyName = (pc, minor) => (minor ? MINOR_KEYS : MAJOR_KEYS)[pc];
 
-function layOut(startMidi, startIdx, scale, root) {
-  const open = TUNINGS.standard.midi, notes = [];
+function layOut(startMidi, startIdx, scale, root, open) {
+  const notes = [];
   const n = scale.degrees.length;
   const rootMidi = startMidi - semitone(scale.degrees[startIdx]);
-  for (let i = 0; i < scale.perString * 6; i++) {
+  for (let i = 0; i < scale.perString * open.length; i++) {
     const at = startIdx + i, degree = scale.degrees[at % n];
     const midi = rootMidi + 12 * Math.floor(at / n) + semitone(degree);
     const string = Math.floor(i / scale.perString);
     notes.push({ string, fret: midi - open[string], midi, degree, name: spell(root, degree) });
   }
   return notes;
+}
+
+// Bass: seven-note scales stay in a four-fret hand position instead of stretching three notes per string.
+function layOutBox(startMidi, startIdx, scale, root, open) {
+  const n = scale.degrees.length, rootMidi = startMidi - semitone(scale.degrees[startIdx]), first = startMidi - open[0];
+  const attempt = (low) => {
+    const notes = [];
+    let misses = 0;
+    for (let at = startIdx; ; at++) {
+      const degree = scale.degrees[at % n], midi = rootMidi + 12 * Math.floor(at / n) + semitone(degree);
+      if (midi > open.at(-1) + low + 3) return { notes, misses };
+      const miss = (s) => Math.max(0, low - (midi - open[s]), midi - open[s] - low - 3);
+      // Highest string wins a tie, so the hand shifts back a fret rather than stretching up.
+      const string = open.reduce((best, _, s) => (midi >= open[s] && miss(s) <= miss(best) ? s : best), 0);
+      if (miss(string)) misses++;
+      notes.push({ string, fret: midi - open[string], midi, degree, name: spell(root, degree) });
+    }
+  };
+  const options = [first - 1, first].filter((f) => f >= 0).map(attempt);
+  return options.reduce((a, b) => (b.misses < a.misses ? b : a)).notes;
 }
 
 // Slot the blue note between its neighbours, on whichever string keeps the hand in position.
@@ -84,31 +106,32 @@ function addBlue(notes, scale, root) {
 export const shapeCount = (scaleId) => SCALES[scaleId].degrees.length;
 
 /** Notes of one shape, low to high. Shape 1 starts on the root on the low string. */
-export function buildShape(scaleId, keyPc, shape) {
+export function buildShape(scaleId, keyPc, shape, tuning = 'standard') {
   const scale = SCALES[scaleId], n = scale.degrees.length;
   const root = keyName(keyPc, scale.minor);
   const idx = mod(shape - 1, n);
-  let start = 40 + mod(keyPc + semitone(scale.degrees[idx]) - 40, 12);
-  let notes = layOut(start, idx, scale, root);
-  if (notes.some((x) => x.fret < 0)) notes = layOut(start += 12, idx, scale, root);
+  const open = TUNINGS[tuning].midi, place = open.length === 4 && scale.perString === 3 ? layOutBox : layOut;
+  const start = open[0] + mod(keyPc + semitone(scale.degrees[idx]) - open[0], 12);
+  let notes = place(start, idx, scale, root, open);
+  if (notes.some((x) => x.fret < 0)) notes = place(start + 12, idx, scale, root, open);
   return scale.blue ? addBlue(notes, scale, root) : notes;
 }
 
 /** The next shape up the neck from `shape`, kept physically adjacent rather than wrapping down. */
-export function buildNextShape(scaleId, keyPc, shape) {
-  const here = buildShape(scaleId, keyPc, shape);
-  let next = buildShape(scaleId, keyPc, shape + 1);
+export function buildNextShape(scaleId, keyPc, shape, tuning = 'standard') {
+  const here = buildShape(scaleId, keyPc, shape, tuning);
+  let next = buildShape(scaleId, keyPc, shape + 1, tuning);
   while (next[0].midi <= here[0].midi) next = next.map((x) => ({ ...x, fret: x.fret + 12, midi: x.midi + 12 }));
   while (next[0].midi - here[0].midi > 12) next = next.map((x) => ({ ...x, fret: x.fret - 12, midi: x.midi - 12 }));
   return next;
 }
 
 /** A looping run of notes for an exercise, plus every note to draw on the neck. */
-export function buildExercise({ scale, key, shape, pattern }) {
-  const notes = buildShape(scale, key, shape);
+export function buildExercise({ scale, key, shape, pattern }, tuning = 'standard') {
+  const notes = buildShape(scale, key, shape, tuning);
   const last = notes.length - 1;
   if (pattern === 'connect') {
-    const next = buildNextShape(scale, key, shape);
+    const next = buildNextShape(scale, key, shape, tuning);
     return { seq: [...notes, ...next.slice(1).reverse()], shown: [...notes, ...next] };
   }
   const idx = [];
@@ -150,7 +173,7 @@ export const RHYTHMS = {
 function voicing(rootPc, string, tuning) {
   const open = TUNINGS[tuning].midi;
   const fret = mod(rootPc - open[string], 12);
-  const flat = tuning === 'dropD' && string === 0;
+  const flat = TUNINGS[tuning].drop && string === 0;
   const frets = flat ? [fret, fret, fret] : [fret, fret + 2, fret + 2];
   return { string, fret, midi: open[string] + fret, notes: frets.map((f, i) => ({ string: string + i, fret: f, role: ['1', '5', '1'][i] })) };
 }
@@ -173,4 +196,44 @@ export function buildProgression({ prog, key, rootOn, tuning }) {
     prev = v;
     return { ...v, degree, name: spell(root, degree) + '5' };
   });
+}
+
+// Bass lines over the same progressions. 16 steps to a bar: R root, 5 fifth, 8 octave.
+export const BASS_LINES = {
+  quarters: { name: 'Roots, quarter notes', steps: 'R...R...R...R...', tip: 'Alternate your index and middle fingers, and let each note ring right up to the next.' },
+  eighths: { name: 'Roots, eighth notes', steps: 'R.R.R.R.R.R.R.R.', tip: 'Keep every note the same length and volume. Lock in with the hi-hat.' },
+  fifths: { name: 'Root and fifth', steps: 'R...R...5...5...', tip: 'The fifth is one string up and two frets along. It fits under any power chord.' },
+  octaves: { name: 'Root, fifth, octave', steps: 'R...5...8...5...', tip: 'One hand shape moves to every chord. Mute the strings you are not playing.' },
+  driving: { name: 'Driving octaves', steps: 'R.R.8.R.R.R.8.5.', tip: 'Skip a string cleanly to reach the octave, and keep the low root steady.' },
+  gallop: { name: 'Gallop', steps: 'R.RRR.RRR.RRR.RR', tip: 'One long note and two short ones. Start slowly, as plucking fingers tire quickly.' },
+  walking: { name: 'Walking line', walk: true, tip: 'One note per beat through each chord, with a last note that leads into the next one.' },
+};
+
+/** The chord's third, as heard over a progression: minor for i and vi, major otherwise. */
+const minorThird = (degree, p) => (p.minor ? degree === '1' : degree === '6');
+
+/** A whole progression as sixteenth-note slots, plus its chords. */
+export function buildBassLine({ prog, key, line, change, rootOn, tuning }) {
+  const p = PROGRESSIONS[prog], style = BASS_LINES[line], open = TUNINGS[tuning].midi;
+  const chords = buildProgression({ prog, key, rootOn, tuning });
+  const place = (root, up, role) => {
+    const midi = root.midi + up, far = (s) => Math.abs(midi - open[s] - root.fret - 1);
+    const string = open.reduce((best, o, s) => (midi >= o && far(s) < far(best) ? s : best), 0);
+    return { string, fret: midi - open[string], midi, role, degree: up ? '' : '1' };
+  };
+  const rootNote = (c) => ({ string: c.string, fret: c.fret, midi: c.midi, role: '1', degree: '1' });
+  const slots = chords.flatMap((c, i) => {
+    const next = chords[(i + 1) % chords.length], len = 16 * change;
+    const third = minorThird(c.degree, p) ? [3, '♭3'] : [4, '3'];
+    const tones = { R: () => rootNote(c), 3: () => place(c, ...third), 5: () => place(c, 7, '5'), 8: () => place(c, 12, '8') };
+    return Array.from({ length: len }, (_, s) => {
+      if (!style.walk) return style.steps[s % 16] === '.' ? [] : [tones[style.steps[s % 16]]()];
+      if (s % 4) return [];
+      if (s < len - 4) return [tones['R35853R5'[s / 4]]()];
+      if (next.midi === c.midi) return [tones[5]()];
+      const fret = next.fret > 0 ? next.fret - 1 : 1; // a semitone away from the next root
+      return [{ string: next.string, fret, midi: open[next.string] + fret, role: '→', degree: '' }];
+    });
+  });
+  return { slots, chords: chords.map(({ name, degree }) => ({ name: name.slice(0, -1), degree })) };
 }
